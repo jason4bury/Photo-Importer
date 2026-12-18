@@ -1,0 +1,21 @@
+{
+  "AppName": "Photo Importer",
+  "EntryScript": "src\\Photo-Importer.ps1",
+  "Icon": "assets\\Photo-Importer.ico",
+  "Side": "Home",
+  "Description": "PowerShell/WPF tool for bringing photos and videos off an iPhone, an Android phone, a memory card or any folder into folders named by the day they were taken",
+  "RequireAdmin": false,
+  "Release": {
+    "Files": {
+      "Photo-Importer.ps1": "src\\Photo-Importer.ps1",
+      "New-PhotoImporterShortcut.ps1": "src\\New-PhotoImporterShortcut.ps1",
+      "Photo Importer.cmd": "release\\Photo Importer.cmd",
+      "assets\\Photo-Importer.ico": "assets\\Photo-Importer.ico",
+      "assets\\Photo-Importer.png": "assets\\Photo-Importer.png",
+      "README.md": "README.md",
+      "CHANGELOG.md": "CHANGELOG.md",
+      "LICENSE": "LICENSE"
+    },
+    "Shortcut": "New-PhotoImporterShortcut.ps1"
+  }
+}
