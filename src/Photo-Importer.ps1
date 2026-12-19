@@ -2164,7 +2164,7 @@ function Show-Settings {
 # ---------------------------------------------------------------------------
 $mainXaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Width="1620" Height="1080" MinWidth="1200" MinHeight="840" WindowStartupLocation="CenterScreen"
+        Width="1780" Height="1180" MinWidth="1200" MinHeight="840" WindowStartupLocation="CenterScreen"
         FontFamily="Segoe UI" FontSize="14" Background="{Page}" Foreground="{Ink}">
   <Window.Resources>
 STYLES
@@ -3014,10 +3014,10 @@ try {
     $area = [Windows.SystemParameters]::WorkArea
     $window.MinWidth  = [Math]::Min($window.MinWidth, $area.Width)    # small screens: the window may get smaller than usual
     $window.MinHeight = [Math]::Min($window.MinHeight, $area.Height)
-    $window.Width  = [Math]::Min($area.Width, 1620)
-    $window.Height = [Math]::Min($area.Height, 1080)
+    $window.Width  = [Math]::Min($area.Width, 1780)
+    $window.Height = [Math]::Min($area.Height, 1180)
     $saved = @("$($script:Settings.Window)" -split ',' | Where-Object { $_ -ne '' })
-    if ($saved.Count -ge 4) {
+    if ($saved.Count -ge 4 -and -not ($saved[2] -eq '1620' -and $saved[3] -eq '1080')) {   # 1620 x 1080 was the first size: open at the new, bigger size instead
         $l = [double]$saved[0]; $tp = [double]$saved[1]; $wd = [double]$saved[2]; $ht = [double]$saved[3]
         $vs = [Windows.SystemParameters]::VirtualScreenWidth; $vh = [Windows.SystemParameters]::VirtualScreenHeight
         $vl = [Windows.SystemParameters]::VirtualScreenLeft; $vt = [Windows.SystemParameters]::VirtualScreenTop
