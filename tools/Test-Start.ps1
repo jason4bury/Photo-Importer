@@ -237,11 +237,11 @@ $script:TestSteps = @(
         # Which way up: read from the file through a shell stream, as for a phone.
         $upright = Join-Path $script:TestRoot 'New iPhone\Internal Storage\202509_a\IMG_3002.JPG'
         $plain = Join-Path $script:TestRoot 'New iPhone\Internal Storage\202509_a\IMG_3001.JPG'
-        $s1 = [PhotoImporter.Shell]::Open($upright); $t1 = [PhotoImporter.DateReader]::Turn($s1, 'JPG'); $s1.Dispose()
-        $s2 = [PhotoImporter.Shell]::Open($plain); $t2 = [PhotoImporter.DateReader]::Turn($s2, 'JPG'); $s2.Dispose()
+        $s1 = [PhotoImporter.Shell]::ReadAll($upright); $t1 = [PhotoImporter.DateReader]::Turn($s1, 'JPG'); $s1.Dispose()
+        $s2 = [PhotoImporter.Shell]::ReadAll($plain); $t2 = [PhotoImporter.DateReader]::Turn($s2, 'JPG'); $s2.Dispose()
         Test-Check 'Orientation read through a shell stream' ($t1 -eq 6 -and $t2 -eq 0) "turned $t1, plain $t2"
-        $s3 = [PhotoImporter.Shell]::Open($upright); $d3 = [PhotoImporter.DateReader]::Turn($s3, 'JPG'); $s3.Dispose()
-        Test-Check 'A file read part-way can be read again' ((Get-FileHash -LiteralPath $upright).Hash -and $d3 -eq 6)
+        $s3 = [PhotoImporter.Shell]::ReadAll($upright); $len3 = $s3.Length; $d3 = [PhotoImporter.DateReader]::Turn($s3, 'JPG'); $s3.Dispose()
+        Test-Check 'Whole-file read gives the whole file' ($len3 -eq (Get-Item -LiteralPath $upright).Length -and $d3 -eq 6) "$len3 bytes"
         $b = [PhotoImporter.Shell]::Thumb($upright, 256)
         $u = [PhotoImporter.ThumbJob].GetMethod('Upright', [Reflection.BindingFlags]'NonPublic,Static').Invoke($null, [object[]]@($b, 6))
         Test-Check 'A turned thumbnail swaps width and height' ($b -and $u.PixelWidth -eq $b.PixelHeight -and $u.PixelHeight -eq $b.PixelWidth) "$($b.PixelWidth)x$($b.PixelHeight) -> $($u.PixelWidth)x$($u.PixelHeight)"

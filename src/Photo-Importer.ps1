@@ -1004,8 +1004,9 @@ namespace PhotoImporter {
             return items;
         }
 
-        // Copies one file off the phone, by reading it as a stream (so it can stop part-way); if the phone
-        // won't give a stream, Windows copies it instead (the same way File Explorer would).
+        // Copies one file off the phone, by reading it as a stream; if the phone won't give a stream, Windows
+        // copies it instead (the same way File Explorer would). A file is always read to its end, even after
+        // Cancel: an iPhone that's left part-way through a file hands out the wrong file's contents afterwards.
         public static void Copy(string parsing, string dest, ImportJob job) {
             IShellItem2 it = Item(parsing);
             if (it == null) throw new IOException("It can't be found on the phone any more. Is the phone still plugged in and unlocked?");
@@ -1020,7 +1021,6 @@ namespace PhotoImporter {
             try {
                 using (FileStream fs = new FileStream(dest, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16)) {
                     while (true) {
-                        if (job.Cancelled) throw new OperationCanceledException();
                         Marshal.WriteInt32(read, 0);
                         st.Read(buf, buf.Length, read);
                         int n = Marshal.ReadInt32(read);
@@ -1032,8 +1032,8 @@ namespace PhotoImporter {
             } finally { Marshal.FreeCoTaskMem(read); Marshal.ReleaseComObject(st); }
         }
 
-        // A file on the phone as a read-only stream (buffered, as each read goes down the cable), or null.
-        public static Stream Open(string path) {
+        // A whole file off the phone, in memory (read to its end: see Copy), or null.
+        public static MemoryStream ReadAll(string path) {
             IShellItem2 it = Item(path);
             if (it == null) return null;
             IntPtr p = IntPtr.Zero;
@@ -1042,9 +1042,21 @@ namespace PhotoImporter {
             if (p == IntPtr.Zero) return null;
             ComTypes.IStream st = (ComTypes.IStream)Marshal.GetObjectForIUnknown(p);
             Marshal.Release(p);
-            return new BufferedStream(new ComStream(st), 1 << 16);
+            MemoryStream ms = new MemoryStream();
+            byte[] buf = new byte[1 << 20];
+            IntPtr read = Marshal.AllocCoTaskMem(4);
+            try {
+                while (true) {
+                    Marshal.WriteInt32(read, 0);
+                    st.Read(buf, buf.Length, read);
+                    int n = Marshal.ReadInt32(read);
+                    if (n <= 0) break;
+                    ms.Write(buf, 0, n);
+                }
+            } finally { Marshal.FreeCoTaskMem(read); Marshal.ReleaseComObject(st); }
+            ms.Position = 0;
+            return ms;
         }
-
         static void CopyByWindows(IShellItem2 it, string dest) {
             string dir = System.IO.Path.GetDirectoryName(dest);
             string tmp = System.IO.Path.Combine(dir, Guid.NewGuid().ToString("N"));
@@ -1293,7 +1305,7 @@ namespace PhotoImporter {
                             known = have.TryGetValue(key, out already);
                             if (known && !checkContents) { File.Delete(temp); Skipped++; Finish(m, key); failedInARow = 0; continue; }
                         }
-                        if (m.Size > 0 && got != m.Size) throw new IOException("Only part of it was copied (" + Library.SizeText(got) + " of " + Library.SizeText(m.Size) + ").");
+                        if (m.Size > 0 && got != m.Size) throw new IOException(got < m.Size ? "Only part of it was copied (" + Library.SizeText(got) + " of " + Library.SizeText(m.Size) + ")." : "The phone sent a file of the wrong size (" + Library.SizeText(got) + ", not " + Library.SizeText(m.Size) + "), so it wasn't kept. Unplug the phone, plug it in again and import again.");
                         if (Bytes == before) AddBytes(got);
                         if (known && checkContents && SameAsAny(temp, already)) { File.Delete(temp); Skipped++; Finish(m, key); failedInARow = 0; continue; }
                         DateTime when = DateReader.Read(temp) ?? m.Taken;
@@ -1377,46 +1389,6 @@ namespace PhotoImporter {
     }
 
     // Thumbnails for the day on show, made one at a time on a thread of their own.
-    // A COM IStream as a .NET Stream (read and seek only).
-    public class ComStream : Stream {
-        ComTypes.IStream st;
-        IntPtr num = Marshal.AllocCoTaskMem(8);
-        long length = -1;
-        public ComStream(ComTypes.IStream s) { st = s; }
-        public override bool CanRead { get { return true; } }
-        public override bool CanSeek { get { return true; } }
-        public override bool CanWrite { get { return false; } }
-        public override long Length {
-            get {
-                if (length < 0) { ComTypes.STATSTG s; st.Stat(out s, 1); length = s.cbSize; }
-                return length;
-            }
-        }
-        public override long Position { get { return Seek(0, SeekOrigin.Current); } set { Seek(value, SeekOrigin.Begin); } }
-        public override int Read(byte[] buffer, int offset, int count) {
-            if (count <= 0) return 0;
-            byte[] b = offset == 0 ? buffer : new byte[count];
-            Marshal.WriteInt32(num, 0);
-            st.Read(b, count, num);
-            int n = Marshal.ReadInt32(num);
-            if (offset != 0 && n > 0) Array.Copy(b, 0, buffer, offset, n);
-            return n;
-        }
-        public override long Seek(long offset, SeekOrigin origin) {
-            Marshal.WriteInt64(num, 0);
-            st.Seek(offset, (int)origin, num);
-            return Marshal.ReadInt64(num);
-        }
-        public override void Flush() { }
-        public override void SetLength(long value) { throw new NotSupportedException(); }
-        public override void Write(byte[] buffer, int offset, int count) { throw new NotSupportedException(); }
-        protected override void Dispose(bool disposing) {
-            if (st != null) { try { Marshal.ReleaseComObject(st); } catch (Exception) { } st = null; }
-            if (num != IntPtr.Zero) { Marshal.FreeCoTaskMem(num); num = IntPtr.Zero; }
-            base.Dispose(disposing);
-        }
-    }
-
     public class ThumbJob {
         readonly Queue<MediaItem> queue = new Queue<MediaItem>();
         readonly AutoResetEvent wake = new AutoResetEvent(false);
@@ -1442,7 +1414,8 @@ namespace PhotoImporter {
             if (m.Turn != 0 || m.IsVideo) return m.Turn;
             string e = (m.Ext ?? "").ToLowerInvariant().TrimStart('.');
             if (e != "jpg" && e != "jpeg" && e != "heic" && e != "heif") return 0;
-            try { using (Stream s = Shell.Open(m.Path)) { if (s != null) m.Turn = DateReader.Turn(s, e); } } catch (Exception) { }
+            if (m.Size <= 0 || m.Size > (40L << 20)) return 0;   // read whole files only, and not huge ones
+            try { using (Stream s = Shell.ReadAll(m.Path)) { if (s != null) m.Turn = DateReader.Turn(s, e); } } catch (Exception) { }
             return m.Turn;
         }
 
