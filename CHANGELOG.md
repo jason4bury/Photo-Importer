@@ -21,5 +21,5 @@ First release.
 - Save into starts blank and is never picked for you: the first time, Photo Importer suggests a Phone Photos folder in your Pictures folder, which you can use or change. Type a folder (with Clear), Browse... with the Windows 11 folder picker, or Open folder.
 - Imports done list (history.json): when, from where, how many copied and already there, Open folder, Remove from list.
 - Status bar in a darker rust: how many are new, what's happening, and the keys (Ctrl+I, F5, F1).
-- Rust colour (#B7410E), Light / Dark / Follow Windows look, slim scroll bars, a solid multi-size taskbar icon (a photo with a download arrow), "Photo Importer v1.00" in the title bar, the app's own message boxes, Help (F1), About, Settings that stay open after Save, and a window (1620 x 1080) that remembers its size and place and is kept on screen.
+- Rust colour (#B7410E), Light / Dark / Follow Windows look, slim scroll bars, a solid multi-size taskbar icon (a photo with a download arrow), "Photo Importer v1.00" in the title bar, the app's own message boxes, Help (F1), About, Settings that stay open after Save, and a window (1780 x 1180) that remembers its size and place and is kept on screen.
 - Settings, the imports done and the list of what's been imported in %APPDATA%\Photo Importer.
