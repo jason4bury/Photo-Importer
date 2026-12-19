@@ -10,6 +10,7 @@
                          sub-folder, so folders inside are read too
         Phone\Internal Storage\DCIM\100APPLE\   a pretend iPhone (the same kind of folder tree a phone shows)
         Phone\Internal Storage\Pictures\Screenshots\
+        New iPhone\Internal Storage\202509_a\   a pretend newer iPhone (month folders, no DCIM)
     Every picture is drawn here: none are real photos.
 
 .EXAMPLE
@@ -122,6 +123,13 @@ for ($i = 2; $i -le 7; $i++) {
 }
 New-Picture (Join-Path $phone 'Pictures\Screenshots\Screenshot_1.png') $start.AddDays(2) 60 -NoDate
 'not a photo' | Set-Content (Join-Path $phone 'Music\song.txt')
+
+# A pretend newer iPhone (with Apple Devices): month folders straight under Internal Storage, no DCIM.
+$phone2 = Join-Path $Root 'New iPhone\Internal Storage'
+foreach ($d in (Join-Path $phone2 '202509_a'), (Join-Path $phone2 '202510_a')) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+New-Picture (Join-Path $phone2 '202509_a\IMG_3001.JPG') $start.AddDays(2).AddHours(9) 70
+New-Picture (Join-Path $phone2 '202509_a\IMG_3002.JPG') $start.AddDays(2).AddHours(10) 72
+New-FakeHeic (Join-Path $phone2 '202510_a\IMG_3003.HEIC') $start.AddDays(3).AddHours(12)
 
 # Two short videos with a creation time inside (FFmpeg makes them, if it's there).
 $ff = Get-Command ffmpeg.exe -ErrorAction SilentlyContinue

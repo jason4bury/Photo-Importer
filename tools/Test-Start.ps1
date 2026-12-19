@@ -226,6 +226,17 @@ $script:TestSteps = @(
     },
     { Save-TestShot 'test-phone.png'; return $true },
     {
+        # A newer iPhone: month folders (202509_a) under Internal Storage, no DCIM folder.
+        Select-Source (New-Source 'Phone' 'New iPhone' (Join-Path $script:TestRoot 'New iPhone') 'New iPhone') -Force
+        return $true
+    },
+    {
+        if (-not (Wait-Idle)) { return $false }
+        $names = @($script:Items | ForEach-Object Name | Sort-Object)
+        Test-Check 'iPhone month folders (no DCIM) are read' ($names.Count -eq 3 -and $names -contains 'IMG_3003.HEIC') ($names -join ', ')
+        return $true
+    },
+    {
         # A phone that shows no storage (a locked iPhone): a plain-words message.
         $empty = Join-Path $script:TestRoot 'Locked iPhone'
         New-Item -ItemType Directory -Path (Join-Path $empty 'Internal Storage') -Force | Out-Null

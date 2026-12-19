@@ -12,7 +12,7 @@ Bring the photos and videos off your phone into a folder for each day.
 
 Photo Importer is a PowerShell/WPF app for Windows. Plug in your phone, tick the days you want, and click Import: your photos and videos are copied into your photos folder, with a folder for each day they were taken. It works with iPhones and Android phones through Windows' own phone support, so there's nothing extra to install (an iPhone needs Apple's driver, which comes with Apple's free Apple Devices app). Nothing is ever deleted from your phone, and everything happens on your PC.
 
-- **iPhone and Android, by USB cable**: phones show in the **Phone** list at the top. Their camera folders (such as DCIM\100APPLE on an iPhone, DCIM\Camera on Android) and Screenshots folders are read in the background, so the window never freezes.
+- **iPhone and Android, by USB cable**: phones show in the **Phone** list at the top. Their camera folders (such as the month folders like 202509_a or DCIM\100APPLE on an iPhone, DCIM\Camera on Android) and Screenshots folders are read in the background, so the window never freezes.
 - **Memory cards and folders too**: a camera's memory card shows by itself; **A folder...** reads any folder and the folders inside it.
 - **Plain-words help when the phone doesn't show**: unlock the iPhone and tap Trust, choose File transfer on an Android phone, or get Apple's driver (with a **Get Apple Devices** button) when an iPhone is plugged in without it.
 - **Grouped by the day they were taken**: the date saved inside each photo or video (JPEG, HEIC, camera raw, MP4 and MOV), or the file's date when it has none.

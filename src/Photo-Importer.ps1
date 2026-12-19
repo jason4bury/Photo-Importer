@@ -908,7 +908,7 @@ namespace PhotoImporter {
             return list;
         }
 
-        // Every photo and video on a phone (its DCIM camera folders and Pictures\Screenshots), or, with
+        // Every photo and video on a phone (its DCIM camera folders and Pictures\Screenshots, or the whole storage when there's no DCIM), or, with
         // phone false, under any shell folder.
         public static List<MediaItem> Scan(string root, bool phone, Job job) {
             List<MediaItem> items = new List<MediaItem>();
@@ -921,13 +921,17 @@ namespace PhotoImporter {
                     job.Storages++;
                     List<IShellItem2> kids = Children(storage);
                     if (kids.Count == 0) { job.EmptyStorages++; continue; }
+                    bool hasDcim = false;
                     foreach (IShellItem2 k in kids) {
                         string n = NameOf(k);
-                        if (string.Equals(n, "DCIM", StringComparison.OrdinalIgnoreCase)) starts.Add(k);
+                        if (string.Equals(n, "DCIM", StringComparison.OrdinalIgnoreCase)) { starts.Add(k); hasDcim = true; }
                         else if (string.Equals(n, "Pictures", StringComparison.OrdinalIgnoreCase)) {
                             foreach (IShellItem2 p in Children(k)) { if (string.Equals(NameOf(p), "Screenshots", StringComparison.OrdinalIgnoreCase)) starts.Add(p); }
                         }
                     }
+                    // Newer iPhones (with Apple Devices) show their photos in month folders such as 202509_a
+                    // straight under Internal Storage, with no DCIM folder: then the whole storage is the camera roll.
+                    if (!hasDcim) starts.Add(storage);
                 }
             } else starts.Add(r);
             job.StartFolders = starts.Count;
@@ -1140,6 +1144,11 @@ namespace PhotoImporter {
                 } catch (Exception) { }
                 foreach (string svc in new string[] { "USBAAPL64", "USBAAPL", "Apple Mobile Device Service" }) {
                     try { using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + svc)) { if (k != null) j.AppleDriver = true; } } catch (Exception) { }
+                }
+                // An iPhone that shows up as a phone already has a working driver (Apple Devices from the
+                // Microsoft Store doesn't add the old driver services above).
+                foreach (Source s in j.Sources) {
+                    if (s.Path != null && s.Path.IndexOf("vid_05ac", StringComparison.OrdinalIgnoreCase) >= 0) j.AppleDriver = true;
                 }
             });
             return j;
@@ -1881,7 +1890,7 @@ If your iPhone's Settings, Photos, Transfer to Mac or PC is set to Automatic, th
 
 PLUGGING IN AN ANDROID PHONE
 Plug it in and unlock it. Swipe down from the top of the screen, tap the USB notice (it may say "Charging this device via USB") and choose File transfer (sometimes "Transferring files" or "MTP"). Then click Refresh.
-Photo Importer looks in the phone's camera folder (DCIM) and its Screenshots folder, on the phone and on a memory card inside it.
+Photo Importer looks in the phone's camera folders (DCIM, or the month folders such as 202509_a that newer iPhones show) and its Screenshots folder, on the phone and on a memory card inside it.
 
 MEMORY CARDS AND FOLDERS
 A memory card from a camera, plugged into the PC, shows in the Phone list by itself when it has a DCIM folder. For anything else, choose A folder... in the list and pick the folder: every photo and video in it, and in the folders inside it, is listed.
@@ -2531,7 +2540,7 @@ function Complete-Scan {
     if ($s.Kind -eq 'Phone' -and ($job.Storages -eq 0 -or $job.EmptyStorages -eq $job.Storages)) { Show-PhoneLocked; Update-Counts; return }
     if (-not $script:Items.Count) {
         $where = if ($s.Kind -eq 'Phone') { "on your $($s.Name)" } elseif ($s.Kind -eq 'Card') { 'on the memory card' } else { "in $($s.Path)" }
-        $body = if ($s.Kind -eq 'Phone') { 'Photo Importer looks in the phone''s camera folder (DCIM) and its Screenshots folder. If you took photos with the phone, unlock it and click Refresh.' } else { 'It looks for photos and videos in the folder and every folder inside it.' }
+        $body = if ($s.Kind -eq 'Phone') { 'Photo Importer looks in the phone''s camera folders and its Screenshots folder. If you took photos with the phone, unlock it and click Refresh.' } else { 'It looks for photos and videos in the folder and every folder inside it.' }
         Show-Message "No photos or videos $where" $body ([string][char]0xE91B) -Buttons
         Set-Status 'Ready'
         Update-Counts
