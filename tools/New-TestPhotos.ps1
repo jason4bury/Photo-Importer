@@ -37,7 +37,7 @@ function New-Exif([int]$Id, [string]$Text) {
 $palettes = @(
     @('#FF9A5A', '#FFD39A', '#2E5E4E', '#3F7F5F'), @('#5AA9E6', '#BFE3FF', '#4C8C3C', '#6FB05A'), @('#7B4DA0', '#F28AA0', '#2B2D5C', '#463F7A'),
     @('#F6C453', '#FFF1C1', '#B5651D', '#D98E3A'), @('#2D6A8E', '#9FD5E8', '#E8D5A8', '#C7B07A'), @('#E85D3F', '#F9B872', '#5B3A29', '#7D5236'))
-function New-Picture([string]$Path, [datetime]$Taken, [int]$Seed, [switch]$NoDate) {
+function New-Picture([string]$Path, [datetime]$Taken, [int]$Seed, [switch]$NoDate, [int]$Turn = 0) {
     $rnd = New-Object Random $Seed
     $w = 1200; $h = 900
     $bmp = New-Object Drawing.Bitmap $w, $h
@@ -61,6 +61,7 @@ function New-Picture([string]$Path, [datetime]$Taken, [int]$Seed, [switch]$NoDat
         $t = $Taken.ToString('yyyy:MM:dd HH:mm:ss')
         $bmp.SetPropertyItem((New-Exif 0x9003 $t))
         $bmp.SetPropertyItem((New-Exif 0x0132 $t))
+        if ($Turn) { $o = New-Exif 0x0112 'x'; $o.Type = 3; $o.Len = 2; $o.Value = [BitConverter]::GetBytes([uint16]$Turn); $bmp.SetPropertyItem($o) }
     }
     $fmt = if ($Path -like '*.png') { [Drawing.Imaging.ImageFormat]::Png } else { [Drawing.Imaging.ImageFormat]::Jpeg }
     $bmp.Save($Path, $fmt)
@@ -128,7 +129,7 @@ New-Picture (Join-Path $phone 'Pictures\Screenshots\Screenshot_1.png') $start.Ad
 $phone2 = Join-Path $Root 'New iPhone\Internal Storage'
 foreach ($d in (Join-Path $phone2 '202509_a'), (Join-Path $phone2 '202510_a')) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
 New-Picture (Join-Path $phone2 '202509_a\IMG_3001.JPG') $start.AddDays(2).AddHours(9) 70
-New-Picture (Join-Path $phone2 '202509_a\IMG_3002.JPG') $start.AddDays(2).AddHours(10) 72
+New-Picture (Join-Path $phone2 '202509_a\IMG_3002.JPG') $start.AddDays(2).AddHours(10) 72 -Turn 6   # taken holding the phone upright
 New-FakeHeic (Join-Path $phone2 '202510_a\IMG_3003.HEIC') $start.AddDays(3).AddHours(12)
 
 # Two short videos with a creation time inside (FFmpeg makes them, if it's there).

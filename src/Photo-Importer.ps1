@@ -277,6 +277,7 @@ namespace PhotoImporter {
         public string Name { get; set; }
         public string Path { get; set; }
         public bool OnPhone { get; set; }
+        public int Turn;   // EXIF orientation the phone reports (6 = turn right, 8 = turn left, 3 = upside down)
         public long Size { get; set; }
         public DateTime Taken { get; set; }
         public DateTime FileDate { get; set; }
@@ -504,6 +505,21 @@ namespace PhotoImporter {
             } catch (Exception) { return null; }
         }
 
+        // The EXIF orientation (1 = upright, 3 = upside down, 6 = turn right, 8 = turn left) of a JPEG or HEIC,
+        // found on the way to the date. 0 when there's none.
+        [ThreadStatic] static int lastTurn;
+        public static int Turn(Stream s, string ext) {
+            lastTurn = 0;
+            try {
+                string e = (ext ?? "").ToLowerInvariant();
+                if (!e.StartsWith(".")) e = "." + e;
+                if (e == ".jpg" || e == ".jpeg" || e == ".jpe") Jpeg(s);
+                else if (Array.IndexOf(Heif, e) >= 0) HeifDate(s);
+                else if (Array.IndexOf(TiffLike, e) >= 0) Tiff(s, 0);
+            } catch (Exception) { }
+            return lastTurn;
+        }
+
         public static DateTime? Plausible(DateTime? d) {
             if (d == null) return null;
             if (d.Value.Year < 1990 || d.Value > DateTime.Now.AddDays(2)) return null;
@@ -553,6 +569,7 @@ namespace PhotoImporter {
             if (U16(h, 2, le) != 42) return null;
             Dictionary<int, byte[]> ifd0 = Ifd(s, b, U32(h, 4, le), le);
             if (ifd0 == null) return null;
+            if (ifd0.ContainsKey(0x0112) && U16(ifd0[0x0112], 2, le) == 3) lastTurn = (int)U16(ifd0[0x0112], 8, le);
             DateTime? d = null;
             if (ifd0.ContainsKey(0x8769)) {
                 Dictionary<int, byte[]> exif = Ifd(s, b, U32(ifd0[0x8769], 8, le), le);
@@ -823,11 +840,34 @@ namespace PhotoImporter {
         static PropKey Created = new PropKey("B725F130-47EF-101A-A5F1-02608C9EEBAC", 15);
         static PropKey DateTaken = new PropKey("14B81DA1-0135-4D31-96D9-6CBFC9671A99", 36867);
         static PropKey Encoded = new PropKey("2E4B640D-5019-46D8-8881-55414CC5CAA0", 100);
+        static PropKey Orientation = new PropKey("14B81DA1-0135-4D31-96D9-6CBFC9671A99", 274);
         const uint SFGAO_FOLDER = 0x20000000, SFGAO_STREAM = 0x00400000;
+
+        [DllImport("shell32.dll")] static extern int SHGetIDListFromObject([MarshalAs(UnmanagedType.IUnknown)] object punk, out IntPtr ppidl);
+        [DllImport("shell32.dll")] static extern int SHCreateItemFromIDList(IntPtr pidl, ref Guid riid, out IntPtr ppv);
+        [DllImport("shell32.dll")] static extern uint ILGetSize(IntPtr pidl);
+        [DllImport("ole32.dll")] static extern void CoTaskMemFree(IntPtr p);
+        const string IdPrefix = "id:";
+
+        // Phone files (an iPhone at least) can't be found again from their parsing name, so a phone item is
+        // kept as its shell ID list instead ("id:" + base 64), which opens again on any thread.
+        static string IdOf(IShellItem2 i) {
+            IntPtr p;
+            try { if (SHGetIDListFromObject(i, out p) != 0 || p == IntPtr.Zero) return null; } catch (Exception) { return null; }
+            try { int n = (int)ILGetSize(p); byte[] b = new byte[n]; Marshal.Copy(p, b, 0, n); return IdPrefix + Convert.ToBase64String(b); }
+            finally { CoTaskMemFree(p); }
+        }
 
         static object Create(string path, Guid iid) {
             IntPtr p;
-            int hr = SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out p);
+            int hr;
+            if (path.StartsWith(IdPrefix, StringComparison.Ordinal)) {
+                byte[] b;
+                try { b = Convert.FromBase64String(path.Substring(IdPrefix.Length)); } catch (FormatException) { return null; }
+                IntPtr pidl = Marshal.AllocCoTaskMem(b.Length);
+                try { Marshal.Copy(b, 0, pidl, b.Length); hr = SHCreateItemFromIDList(pidl, ref iid, out p); }
+                finally { Marshal.FreeCoTaskMem(pidl); }
+            } else hr = SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out p);
             if (hr != 0 || p == IntPtr.Zero) return null;
             try { return Marshal.GetObjectForIUnknown(p); } finally { Marshal.Release(p); }
         }
@@ -945,10 +985,12 @@ namespace PhotoImporter {
                     if (IsFolder(c) && !Library.IsMedia(name)) { if (!name.StartsWith(".")) todo.Push(c); continue; }
                     if (!Library.IsMedia(name)) continue;
                     MediaItem m = new MediaItem();
-                    m.Name = Library.SafeName(name); m.Path = Parsing(c); m.OnPhone = true; m.IsVideo = Library.IsVideo(name);
+                    m.Name = Library.SafeName(name); m.Path = IdOf(c) ?? Parsing(c); m.OnPhone = true; m.IsVideo = Library.IsVideo(name);
                     ulong size = 0;
                     try { if (c.GetUInt64(ref SizeKey, out size) != 0) size = 0; } catch (Exception) { }
                     m.Size = (long)size;
+                    uint turn = 0;
+                    try { if (c.GetUInt32(ref Orientation, out turn) == 0) m.Turn = (int)turn; } catch (Exception) { }
                     DateTime? mod = Date(c, Modified), made = Date(c, Created), taken = Date(c, DateTaken);
                     if (taken == null) taken = Date(c, Encoded);
                     DateTime? early = mod;
@@ -988,6 +1030,19 @@ namespace PhotoImporter {
                     }
                 }
             } finally { Marshal.FreeCoTaskMem(read); Marshal.ReleaseComObject(st); }
+        }
+
+        // A file on the phone as a read-only stream (buffered, as each read goes down the cable), or null.
+        public static Stream Open(string path) {
+            IShellItem2 it = Item(path);
+            if (it == null) return null;
+            IntPtr p = IntPtr.Zero;
+            try { Guid bh = BHID_Stream, iid = IID_IStream; it.BindToHandler(IntPtr.Zero, ref bh, ref iid, out p); }
+            catch (Exception) { return null; }
+            if (p == IntPtr.Zero) return null;
+            ComTypes.IStream st = (ComTypes.IStream)Marshal.GetObjectForIUnknown(p);
+            Marshal.Release(p);
+            return new BufferedStream(new ComStream(st), 1 << 16);
         }
 
         static void CopyByWindows(IShellItem2 it, string dest) {
@@ -1322,6 +1377,46 @@ namespace PhotoImporter {
     }
 
     // Thumbnails for the day on show, made one at a time on a thread of their own.
+    // A COM IStream as a .NET Stream (read and seek only).
+    public class ComStream : Stream {
+        ComTypes.IStream st;
+        IntPtr num = Marshal.AllocCoTaskMem(8);
+        long length = -1;
+        public ComStream(ComTypes.IStream s) { st = s; }
+        public override bool CanRead { get { return true; } }
+        public override bool CanSeek { get { return true; } }
+        public override bool CanWrite { get { return false; } }
+        public override long Length {
+            get {
+                if (length < 0) { ComTypes.STATSTG s; st.Stat(out s, 1); length = s.cbSize; }
+                return length;
+            }
+        }
+        public override long Position { get { return Seek(0, SeekOrigin.Current); } set { Seek(value, SeekOrigin.Begin); } }
+        public override int Read(byte[] buffer, int offset, int count) {
+            if (count <= 0) return 0;
+            byte[] b = offset == 0 ? buffer : new byte[count];
+            Marshal.WriteInt32(num, 0);
+            st.Read(b, count, num);
+            int n = Marshal.ReadInt32(num);
+            if (offset != 0 && n > 0) Array.Copy(b, 0, buffer, offset, n);
+            return n;
+        }
+        public override long Seek(long offset, SeekOrigin origin) {
+            Marshal.WriteInt64(num, 0);
+            st.Seek(offset, (int)origin, num);
+            return Marshal.ReadInt64(num);
+        }
+        public override void Flush() { }
+        public override void SetLength(long value) { throw new NotSupportedException(); }
+        public override void Write(byte[] buffer, int offset, int count) { throw new NotSupportedException(); }
+        protected override void Dispose(bool disposing) {
+            if (st != null) { try { Marshal.ReleaseComObject(st); } catch (Exception) { } st = null; }
+            if (num != IntPtr.Zero) { Marshal.FreeCoTaskMem(num); num = IntPtr.Zero; }
+            base.Dispose(disposing);
+        }
+    }
+
     public class ThumbJob {
         readonly Queue<MediaItem> queue = new Queue<MediaItem>();
         readonly AutoResetEvent wake = new AutoResetEvent(false);
@@ -1342,6 +1437,24 @@ namespace PhotoImporter {
         }
         public void Clear() { lock (queue) queue.Clear(); }
 
+        // Phones don't say which way up a photo is, so read it from the start of the file (JPEG and HEIC).
+        static int PhoneTurn(MediaItem m) {
+            if (m.Turn != 0 || m.IsVideo) return m.Turn;
+            string e = (m.Ext ?? "").ToLowerInvariant().TrimStart('.');
+            if (e != "jpg" && e != "jpeg" && e != "heic" && e != "heif") return 0;
+            try { using (Stream s = Shell.Open(m.Path)) { if (s != null) m.Turn = DateReader.Turn(s, e); } } catch (Exception) { }
+            return m.Turn;
+        }
+
+        // A phone's own thumbnails aren't turned by the photo's orientation (files on the PC are), so turn them here.
+        static BitmapSource Upright(BitmapSource b, int turn) {
+            int angle = turn == 6 ? 90 : turn == 8 ? 270 : turn == 3 ? 180 : 0;
+            if (angle == 0) return b;
+            TransformedBitmap t = new TransformedBitmap(b, new RotateTransform(angle));
+            t.Freeze();
+            return t;
+        }
+
         void Loop() {
             while (true) {
                 wake.WaitOne();
@@ -1350,7 +1463,7 @@ namespace PhotoImporter {
                     lock (queue) { if (queue.Count > 0) m = queue.Dequeue(); }
                     if (m == null) break;
                     if (m.Thumb != null) continue;
-                    try { BitmapSource b = Shell.Thumb(m.Path, Size); if (b != null) { m.Thumb = b; Made++; } } catch (Exception) { }
+                    try { BitmapSource b = Shell.Thumb(m.Path, Size); if (b != null) { m.Thumb = m.OnPhone ? Upright(b, PhoneTurn(m)) : b; Made++; } } catch (Exception) { }
                 }
             }
         }
@@ -2741,6 +2854,7 @@ function Start-Import {
         $script:ExistingFor = $root
         if ($script:HaveJob) { $script:HaveJob.Cancelled = $true; $script:HaveJob = $null }
     }
+    $script:ThumbJob.Clear()   # one thing at a time down the phone's cable while it copies
     $job = New-Object PhotoImporter.ImportJob
     $script:ImportJob = $job
     $script:ImportSource = $script:Source
