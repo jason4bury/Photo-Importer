@@ -32,7 +32,7 @@ $ErrorActionPreference = 'Stop'
 # The version lives here and in CHANGELOG.md; Build.cmd stops if they disagree.
 # Two-digit minor: 1.00, 1.01 ... 1.10. The release folder is "Photo Importer v<version>".
 $script:AppName     = 'Photo Importer'
-$script:AppVersion  = '1.00'
+$script:AppVersion  = '1.01'
 $script:Description = 'PowerShell/WPF tool for bringing photos and videos off an iPhone, an Android phone, a memory card or any folder into folders named by the day they were taken'
 $script:Copyright   = 'Copyright (c) 2026 Jason Rhodes'
 $script:RepoUrl     = 'https://github.com/jason4bury/Photo-Importer'
@@ -1986,7 +1986,7 @@ Your photos and videos are grouped by the day they were taken: the date saved in
 Tick a day to import all its new photos and videos; untick it to leave them. All new ticks every day with new photos, and None unticks everything. Type in the box above the list to find a day, such as "dec 2026" or "saturday"; Clear (or Esc) empties the box.
 
 THE PICTURES IN THE MIDDLE
-Click a day to see its photos and videos. Videos have a play mark. Tick or untick each one, or click a picture to change its tick. Ones already imported are faded and say Done; tick one if you want to import it again.
+Click a day to see its photos and videos. Videos have a play mark. Tick or untick each one, or click a picture to change its tick. Ones already imported are faded and say Done; tick one if you want to import it again. Tick all and Tick none above the pictures tick or untick all that day's new photos and videos.
 
 IMPORTING
 Click Import at the top right (or press Ctrl+I). It shows how many are ticked. A bar shows how far it has got, and Cancel stops it after the file it's copying (nothing half-copied is left behind). The window keeps working while it imports.
@@ -1999,7 +1999,7 @@ Already have: Skip them (same name and size) is quick. Skip them (check the cont
 After import: Leave on phone. Photo Importer never deletes anything from your phone. When you're sure your photos are safe on this PC, you can delete them on the phone itself.
 
 IMPORTS DONE
-Every import is listed at the bottom right: when, from where, how many were copied and how many you already had. Double-click one, or click Open folder, to see its photos in File Explorer. Right-click one to take it off the list (the photos stay where they are).
+Every import is listed at the bottom right: when, from where, how many were copied and how many you already had. Double-click one, or click Open folder, to see its photos in File Explorer. Right-click one and choose Remove from list (the photos stay) to take it off the list; the photos stay where they are.
 
 KEYBOARD
 Ctrl+I: import. F5: look for phones again and read the list again (Refresh). F1: this Help. Esc: empty the search box.
