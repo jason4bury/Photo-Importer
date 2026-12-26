@@ -32,7 +32,7 @@ $ErrorActionPreference = 'Stop'
 # The version lives here and in CHANGELOG.md; Build.cmd stops if they disagree.
 # Two-digit minor: 1.00, 1.01 ... 1.10. The release folder is "Photo Importer v<version>".
 $script:AppName     = 'Photo Importer'
-$script:AppVersion  = '1.02'
+$script:AppVersion  = '1.03'
 $script:Description = 'PowerShell/WPF tool for bringing photos and videos off an iPhone, an Android phone, a memory card or any folder into folders named by the day they were taken'
 $script:Copyright   = 'Copyright (c) 2026 Jason Rhodes'
 $script:RepoUrl     = 'https://github.com/jason4bury/Photo-Importer'
@@ -873,6 +873,11 @@ namespace PhotoImporter {
         }
         static IShellItem2 Item(string path) { return Create(path, IID_IShellItem2) as IShellItem2; }
 
+        // The last folder that couldn't be listed (a locked phone, one unplugged mid-read): the window
+        // writes it to the log after a search or a read (TakeError), as the background thread can't.
+        static string lastError;
+        public static string TakeError() { return System.Threading.Interlocked.Exchange(ref lastError, null); }
+
         static List<IShellItem2> Children(IShellItem2 parent) {
             List<IShellItem2> list = new List<IShellItem2>();
             IntPtr p = IntPtr.Zero;
@@ -883,7 +888,8 @@ namespace PhotoImporter {
                 object o; uint got;
                 while (e.Next(1, out o, out got) == 0 && got == 1) { IShellItem2 c = o as IShellItem2; if (c != null) list.Add(c); }
                 Marshal.ReleaseComObject(e);
-            } catch (Exception) {
+            } catch (Exception ex) {
+                lastError = "Couldn't list the folder " + (Sigdn(parent, 0) ?? "?") + ": " + ex.Message;   // (the folder counts as empty)
             } finally { if (p != IntPtr.Zero) Marshal.Release(p); }
             return list;
         }
@@ -1887,7 +1893,7 @@ function Show-AppMessage {
     <# A message, or a question (with -NoText: $true for the first button). With -OtherText a third
        button sets $script:MsgOther and returns $false. #>
     param([Parameter(Mandatory)][string]$Text, [string]$Title = $script:AppName, [string]$YesText = 'OK', [string]$NoText, [string]$OtherText,
-          [Windows.Window]$Owner = $script:Window)
+          [Windows.Window]$Owner = $script:Window, [switch]$OverWindow)
     $w = New-XamlWindow $script:MessageXaml $Owner
     if (-not $Owner) { $w.WindowStartupLocation = 'CenterScreen' }
     $w.Title = $Title
@@ -1900,7 +1906,7 @@ function Show-AppMessage {
     $yes.Add_Click({ $script:MsgAnswer = $true; [Windows.Window]::GetWindow($this).Close() })
     $other.Add_Click({ $script:MsgOther = $true; [Windows.Window]::GetWindow($this).Close() })
     $no.Add_Click({ [Windows.Window]::GetWindow($this).Close() })
-    [void]$w.ShowDialog()
+    if ($OverWindow) { Show-OverWindow $w } else { [void]$w.ShowDialog() }   # (-OverWindow: the app can still be closed while it's open)
     return $script:MsgAnswer
 }
 #endregion MESSAGES
@@ -2440,6 +2446,131 @@ function Show-Message {
     $ui.BtnMsgApple.Visibility = if ($Apple) { 'Visible' } else { 'Collapsed' }
 }
 
+#region CLOSE-REQUESTS
+# ---------------------------------------------------------------------------
+#  Close requests from outside the window: Windows shutting down or signing
+#  out, or a program or script asking the app to close. A dialog that's open
+#  disables the main window, so a close request that comes then closes the
+#  dialogs first (as Cancel) and then the window, the way its X does. The
+#  first-start dialog leaves the main window enabled (Show-OverWindow), so
+#  Windows' "close this window" reaches it even then.
+# ---------------------------------------------------------------------------
+if (-not ('HomeTools.CloseRequest' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace HomeTools {
+    public class CloseRequest {
+        public event EventHandler CloseWhileBusy;   // WM_CLOSE came while a dialog has the window disabled
+        public event EventHandler SessionEnding;    // Windows is shutting down or signing out
+        public bool Ending;                         // Windows has asked whether the session may end
+
+        // Hooked into the main window's messages (HwndSource.AddHook).
+        public IntPtr Hook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled) {
+            if (msg == 0x0010 && !IsWindowEnabled(hwnd)) {            // WM_CLOSE while a dialog is open
+                handled = true;
+                if (CloseWhileBusy != null) CloseWhileBusy(this, EventArgs.Empty);
+            } else if (msg == 0x0011) {                               // WM_QUERYENDSESSION: Windows' own answer (yes) stands
+                Ending = true;
+            } else if (msg == 0x0016) {                               // WM_ENDSESSION
+                if (wParam == IntPtr.Zero) Ending = false;             // the shut-down was called off
+                else if (SessionEnding != null) SessionEnding(this, EventArgs.Empty);
+            }
+            return IntPtr.Zero;
+        }
+
+        public static bool IsEnabled(IntPtr hwnd) { return IsWindowEnabled(hwnd); }
+
+        // Asks Windows' own dialogs on this thread (a folder picker, a message box) to close, as Cancel.
+        public static int CloseNativeDialogs() {
+            List<IntPtr> found = new List<IntPtr>();
+            EnumThreadWindows(GetCurrentThreadId(), delegate (IntPtr h, IntPtr l) {
+                StringBuilder c = new StringBuilder(64);
+                GetClassName(h, c, c.Capacity);
+                if (IsWindowVisible(h) && c.ToString() == "#32770") found.Add(h);
+                return true;
+            }, IntPtr.Zero);
+            foreach (IntPtr h in found) PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero);
+            return found.Count;
+        }
+
+        delegate bool EnumProc(IntPtr hwnd, IntPtr lParam);
+        [DllImport("user32.dll")] static extern bool EnumThreadWindows(uint threadId, EnumProc proc, IntPtr lParam);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, StringBuilder name, int size);
+        [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr hwnd);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+        [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
+        [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    }
+}
+'@
+}
+
+function Show-OverWindow([Windows.Window]$Dialog) {
+    <# Shows a first-start dialog over the main window and waits for it, like ShowDialog, but without
+       disabling the main window, so Windows (or a script) can still close the app while it's open. The
+       main window takes no clicks or keys meanwhile. #>
+    $content = $script:Window.Content
+    $content.IsEnabled = $false
+    $script:OverFrame = New-Object Windows.Threading.DispatcherFrame
+    $Dialog.Add_Closed({ $script:OverFrame.Continue = $false })
+    $Dialog.Show()
+    [Windows.Threading.Dispatcher]::PushFrame($script:OverFrame)
+    $content.IsEnabled = $true
+}
+
+function Get-OpenDialog([Windows.Window]$Owner) {
+    <# The app's own windows open over $Owner, innermost first. #>
+    foreach ($o in @($Owner.OwnedWindows)) {
+        Get-OpenDialog $o
+        if ($o.IsVisible) { $o }
+    }
+}
+
+function Request-AppClose([switch]$Force) {
+    <# A close request that came while a dialog was open (or Windows shutting down): close the dialogs
+       (as Cancel), then the main window the way its X does. Tried a few times a second for up to 6 s. #>
+    if ($script:AskingToClose -and -not $Force) { return }   # the "close anyway?" question is already showing (-Force: Windows is shutting down)
+    $script:CloseTries = 0
+    if (-not $script:CloseTimer) {
+        $script:CloseTimer = New-Object Windows.Threading.DispatcherTimer
+        $script:CloseTimer.Interval = [TimeSpan]::FromMilliseconds(150)
+        $script:CloseTimer.Add_Tick({
+                try {
+                    $script:CloseTries++
+                    $hwnd = (New-Object Windows.Interop.WindowInteropHelper $script:Window).Handle
+                    if (-not $script:Window.IsVisible) { $script:CloseTimer.Stop() }
+                    elseif ([HomeTools.CloseRequest]::IsEnabled($hwnd) -and -not @(Get-OpenDialog $script:Window).Count) { $script:CloseTimer.Stop(); $script:Window.Close() }
+                    elseif ($script:CloseTries -gt 40) { $script:CloseTimer.Stop(); Write-AppLog 'A close request came, but a dialog would not close.' }
+                    else {
+                        foreach ($d in @(Get-OpenDialog $script:Window)) { $d.Close() }
+                        [void][HomeTools.CloseRequest]::CloseNativeDialogs()
+                    }
+                } catch { $script:CloseTimer.Stop(); Write-AppLog "Closing on request: $($_.Exception.Message)" }
+            })
+    }
+    $script:CloseTimer.Start()
+}
+
+function Register-CloseRequest([Windows.Window]$Window) {
+    <# Hooks the main window's messages once it has a handle (call before it shows). #>
+    $script:CloseRequest = New-Object HomeTools.CloseRequest
+    $script:CloseRequest.add_CloseWhileBusy({ try { Write-AppLog 'Asked to close while a dialog was open.'; Request-AppClose } catch { Write-AppLog "Close request: $($_.Exception.Message)" } })
+    $script:CloseRequest.add_SessionEnding({
+            try {
+                Write-AppLog 'Windows is shutting down or signing out: stopping and saving.'
+                Close-AppWork
+                Request-AppClose -Force
+            } catch { Write-AppLog "Shutting down: $($_.Exception.Message)" }
+        })
+    $script:CloseHook = [Delegate]::CreateDelegate([Windows.Interop.HwndSourceHook], $script:CloseRequest, 'Hook')   # (kept: the window holds hooks weakly)
+    $Window.Add_SourceInitialized({ [Windows.Interop.HwndSource]::FromHwnd((New-Object Windows.Interop.WindowInteropHelper $this).Handle).AddHook($script:CloseHook) })
+}
+#endregion CLOSE-REQUESTS
+
 #region SOURCES
 # ---------------------------------------------------------------------------
 #  Where photos come from: phones and memory cards found by a background job,
@@ -2466,6 +2597,7 @@ function Complete-DeviceSearch {
     $script:AppleDriver = $job.AppleDriver
     $list = New-Object 'Collections.Generic.List[PhotoImporter.Source]'
     if ($job.Error) { Write-AppLog "Looking for phones: $($job.Error)" }
+    $listErr = [PhotoImporter.Shell]::TakeError(); if ($listErr) { Write-AppLog "Looking for phones: $listErr" }
     $phones = @(if ($job.Sources) { $job.Sources })
     foreach ($s in $phones) { $list.Add($s) }
     if (-not $phones.Count) { $list.Add((New-Source 'None' '' '' 'No phone found')) }
@@ -2607,6 +2739,7 @@ function Start-Scan {
 function Complete-Scan {
     $job = $script:ScanJob
     $script:ScanJob = $null
+    $listErr = [PhotoImporter.Shell]::TakeError(); if ($listErr) { Write-AppLog "Reading: $listErr" }
     $s = $script:Source
     if (-not $s -or $job.Root -ne $s.Path) { return }
     if ($job.Error) {
@@ -2800,7 +2933,8 @@ function Confirm-SaveInto {
     $ok = Show-AppMessage ("Where should your photos go?`n`n" +
         "Photo Importer copies your photos and videos into a folder on this PC, with a folder for each day inside it (such as 2026\2026-12-13). Nothing is deleted from your phone.`n`n" +
         "We suggest a Phone Photos folder in your Pictures folder:`n$suggest`n`n" +
-        "You can change it any time under Save into at the bottom.") -Title 'Where your photos go' -YesText 'Use this folder' -OtherText 'Choose another...' -NoText 'Not now'
+        "You can change it any time under Save into at the bottom.") -Title 'Where your photos go' -YesText 'Use this folder' -OtherText 'Choose another...' -NoText 'Not now' -OverWindow
+    if (-not $script:Window.IsVisible) { return $false }   # (the app was closed meanwhile)
     if ($ok) { Set-SaveInto $suggest; return $true }
     if ($script:MsgOther) { return (Select-SaveInto) }
     return $false
@@ -3091,6 +3225,7 @@ try {
     # Keys: Ctrl+I import, F5 refresh, F1 Help.
     $window.Add_PreviewKeyDown({
             param($s, $e)
+            if (-not $window.Content.IsEnabled) { return }   # (the first-start question is open)
             if ($e.Key -eq 'F1') { $e.Handled = $true; Show-Help; return }
             if ($e.Key -eq 'F5') { $e.Handled = $true; Invoke-Safely { Start-DeviceSearch }; return }
             if ($e.Key -eq 'I' -and [Windows.Input.Keyboard]::Modifiers -eq [Windows.Input.ModifierKeys]::Control) { $e.Handled = $true; Invoke-Safely { Start-Import } }
@@ -3110,21 +3245,33 @@ try {
         })
     $window.Add_Closing({
             param($s, $e)
-            if ($script:ImportJob -and -not $script:ImportJob.Done) {
-                $stop = Show-AppMessage 'An import is still running. Stop it and close? What''s been copied so far is kept, and the rest is offered again next time.' -YesText 'Stop and close' -NoText 'Keep importing'
+            if ($script:WorkClosed) { return }   # (Windows is shutting down: already stopped and saved)
+            if ($script:ImportJob -and -not $script:ImportJob.Done -and -not $script:CloseRequest.Ending) {
+                $script:AskingToClose = $true
+                try { $stop = Show-AppMessage 'An import is still running. Stop it and close? What''s been copied so far is kept, and the rest is offered again next time.' -YesText 'Stop and close' -NoText 'Keep importing' }
+                finally { $script:AskingToClose = $false }
                 if (-not $stop) { $e.Cancel = $true; return }
-                $script:ImportJob.Cancel()
-                $until = (Get-Date).AddSeconds(5)
-                while (-not $script:ImportJob.Done -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 100 }
-                if ($script:ImportJob.Done) { Complete-Import }
             }
-            $b = $window.RestoreBounds
-            if ($b.Width -gt 0 -and $b.Height -gt 0) {
-                $script:Settings.Window = '{0},{1},{2},{3},{4}' -f [int]$b.Left, [int]$b.Top, [int]$b.Width, [int]$b.Height, $(if ($window.WindowState -eq 'Maximized') { 1 } else { 0 })
-            }
-            Save-AppSetting
-            $timer.Stop()
+            Close-AppWork
         })
+    Register-CloseRequest $window
+    function Close-AppWork {
+        <# Closing for good: stops an import (after the file it's copying; what's copied is kept), remembers
+           the window and saves. Also run when Windows shuts down, with no question. #>
+        $script:WorkClosed = $true
+        if ($script:ImportJob -and -not $script:ImportJob.Done) {
+            $script:ImportJob.Cancel()
+            $until = (Get-Date).AddSeconds(5)
+            while (-not $script:ImportJob.Done -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 100 }
+            if ($script:ImportJob.Done) { Complete-Import }
+        }
+        $b = $window.RestoreBounds
+        if ($b.Width -gt 0 -and $b.Height -gt 0) {
+            $script:Settings.Window = '{0},{1},{2},{3},{4}' -f [int]$b.Left, [int]$b.Top, [int]$b.Width, [int]$b.Height, $(if ($window.WindowState -eq 'Maximized') { 1 } else { 0 })
+        }
+        Save-AppSetting
+        $timer.Stop()
+    }
     if ($env:PI_SELFTEST -and (Test-Path -LiteralPath $env:PI_SELFTEST)) { . $env:PI_SELFTEST }   # tests only (tools\Test-Start.ps1, not in the release)
     Write-AppLog "Started v$script:AppVersion from $script:ProgramDir"
     [void]$window.ShowDialog()

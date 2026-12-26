@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.03] - 2026-12-26
+
+### Fixed
+- When Windows (or another program) asks Photo Importer to close, it now closes, as if you'd pressed its X, instead of staying open. Before, the "Where should your photos go?" question on the first start, or any other window that was open, stopped the request from getting through. A close request that comes while a window is open closes that window first (as if you'd pressed its Cancel), then asks "Stop and close?" as usual if an import is running.
+- When Windows shuts down or signs you out during an import, Photo Importer stops after the file it's copying (what's been copied is kept) and saves its settings, without asking.
+
+### Changed
+- If a folder on a phone can't be listed (for example on a locked iPhone, or one unplugged part-way through), that's now written in the log. Before, the folder just looked empty with nothing said.
+
 ## [1.02] - 2026-12-26
 
 ### Changed
