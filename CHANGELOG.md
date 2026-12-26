@@ -14,6 +14,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 - If a folder on a phone can't be listed (for example on a locked iPhone, or one unplugged part-way through), that's now written in the log. Before, the folder just looked empty with nothing said.
+- Easier-to-see scrollbars in the light look: the scrollbar handle is darker, so it stands out from the page. The dark look is unchanged.
 
 ## [1.02] - 2026-12-26
 
