@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.02] - 2026-12-26
+
+### Changed
+- If the app can't check whether Microsoft's HEIF Image Extensions are installed, it now writes that in its log instead of saying nothing.
+- Notes in the code now explain the other places where the app ignores a problem on purpose. Nothing else works differently.
+
 ## [1.01] - 2026-12-25
 
 ### Changed

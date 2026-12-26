@@ -32,7 +32,7 @@ $ErrorActionPreference = 'Stop'
 # The version lives here and in CHANGELOG.md; Build.cmd stops if they disagree.
 # Two-digit minor: 1.00, 1.01 ... 1.10. The release folder is "Photo Importer v<version>".
 $script:AppName     = 'Photo Importer'
-$script:AppVersion  = '1.01'
+$script:AppVersion  = '1.02'
 $script:Description = 'PowerShell/WPF tool for bringing photos and videos off an iPhone, an Android phone, a memory card or any folder into folders named by the day they were taken'
 $script:Copyright   = 'Copyright (c) 2026 Jason Rhodes'
 $script:RepoUrl     = 'https://github.com/jason4bury/Photo-Importer'
@@ -479,7 +479,7 @@ namespace PhotoImporter {
 
         public static HashSet<string> LoadKeys(string path) {
             HashSet<string> set = new HashSet<string>(StringComparer.Ordinal);
-            try { if (File.Exists(path)) foreach (string l in File.ReadAllLines(path, Encoding.UTF8)) { if (l.Length > 0) set.Add(l); } } catch (Exception) { }
+            try { if (File.Exists(path)) foreach (string l in File.ReadAllLines(path, Encoding.UTF8)) { if (l.Length > 0) set.Add(l); } } catch (Exception) { /* deliberate: no list yet (or it cannot be read), so nothing counts as imported before */ }
             return set;
         }
     }
@@ -516,7 +516,7 @@ namespace PhotoImporter {
                 if (e == ".jpg" || e == ".jpeg" || e == ".jpe") Jpeg(s);
                 else if (Array.IndexOf(Heif, e) >= 0) HeifDate(s);
                 else if (Array.IndexOf(TiffLike, e) >= 0) Tiff(s, 0);
-            } catch (Exception) { }
+            } catch (Exception) { /* deliberate: no date or turn in this picture; the file date is used */ }
             return lastTurn;
         }
 
@@ -626,7 +626,7 @@ namespace PhotoImporter {
                 if (size < head) break;
                 if (type == "meta") {
                     DateTime? d = null;
-                    try { d = HeifMeta(s, pos + head + 4, pos + size); } catch (Exception) { }
+                    try { d = HeifMeta(s, pos + head + 4, pos + size); } catch (Exception) { /* deliberate: no date in this box; the search goes on */ }
                     if (d != null) return d;
                     break;
                 }
@@ -895,7 +895,7 @@ namespace PhotoImporter {
         // A file's name with its extension. Phones don't always give it the same way, so try a few.
         static string NameOf(IShellItem2 i) {
             List<string> tries = new List<string>();
-            try { string n; if (i.GetString(ref FileName, out n) == 0) tries.Add(n); } catch (Exception) { }
+            try { string n; if (i.GetString(ref FileName, out n) == 0) tries.Add(n); } catch (Exception) { /* deliberate: the next ways of asking for the name are tried */ }
             tries.Add(Sigdn(i, 0x80031001));   // SIGDN_PARENTRELATIVEEDITING
             tries.Add(Sigdn(i, 0x8007c001));   // SIGDN_PARENTRELATIVEFORADDRESSBAR
             tries.Add(Sigdn(i, 0));            // SIGDN_NORMALDISPLAY
@@ -943,7 +943,7 @@ namespace PhotoImporter {
                     s.Name = string.IsNullOrEmpty(d.VolumeLabel) ? "Memory card (" + letter + ")" : d.VolumeLabel + " (" + letter + ")";
                     s.Label = "Memory card: " + s.Name;
                     list.Add(s);
-                } catch (Exception) { }
+                } catch (Exception) { /* deliberate: a drive that cannot be asked is not offered */ }
             }
             return list;
         }
@@ -987,10 +987,10 @@ namespace PhotoImporter {
                     MediaItem m = new MediaItem();
                     m.Name = Library.SafeName(name); m.Path = IdOf(c) ?? Parsing(c); m.OnPhone = true; m.IsVideo = Library.IsVideo(name);
                     ulong size = 0;
-                    try { if (c.GetUInt64(ref SizeKey, out size) != 0) size = 0; } catch (Exception) { }
+                    try { if (c.GetUInt64(ref SizeKey, out size) != 0) size = 0; } catch (Exception) { /* deliberate: the phone did not give a size */ }
                     m.Size = (long)size;
                     uint turn = 0;
-                    try { if (c.GetUInt32(ref Orientation, out turn) == 0) m.Turn = (int)turn; } catch (Exception) { }
+                    try { if (c.GetUInt32(ref Orientation, out turn) == 0) m.Turn = (int)turn; } catch (Exception) { /* deliberate: the phone did not say which way up */ }
                     DateTime? mod = Date(c, Modified), made = Date(c, Created), taken = Date(c, DateTaken);
                     if (taken == null) taken = Date(c, Encoded);
                     DateTime? early = mod;
@@ -1076,7 +1076,7 @@ namespace PhotoImporter {
                 if (!File.Exists(got)) throw new IOException("Windows couldn't copy it off the phone.");
                 if (File.Exists(dest)) File.Delete(dest);
                 File.Move(got, dest);
-            } finally { try { Directory.Delete(tmp, true); } catch (Exception) { } }
+            } finally { try { Directory.Delete(tmp, true); } catch (Exception) { /* best effort: the temp folder may already be gone */ } }
         }
 
         // A thumbnail from Windows (the same ones File Explorer shows), for a file or a phone item.
@@ -1127,7 +1127,7 @@ namespace PhotoImporter {
                     m.Taken = DateReader.Read(f) ?? fi.LastWriteTime;
                     items.Add(m);
                     job.Found++;
-                } catch (Exception) { }
+                } catch (Exception) { /* deliberate: a file that cannot be read is left out */ }
             }
             return items;
         }
@@ -1146,7 +1146,7 @@ namespace PhotoImporter {
                     if (!map.TryGetValue(k, out l)) { l = new List<string>(); map[k] = l; }
                     l.Add(fi.FullName);
                     if (job != null) job.Have++;
-                } catch (Exception) { }
+                } catch (Exception) { /* deliberate: a file that cannot be read is left out */ }
             }
             return map;
         }
@@ -1158,8 +1158,8 @@ namespace PhotoImporter {
                 if (job != null && job.Cancelled) yield break;
                 string d = todo.Pop();
                 string[] files = new string[0], dirs = new string[0];
-                try { files = Directory.GetFiles(d); } catch (Exception) { }
-                try { dirs = Directory.GetDirectories(d); } catch (Exception) { }
+                try { files = Directory.GetFiles(d); } catch (Exception) { /* deliberate: a folder we may not open is skipped */ }
+                try { dirs = Directory.GetDirectories(d); } catch (Exception) { /* deliberate: a folder we may not open is skipped */ }
                 foreach (string f in files) yield return f;
                 foreach (string s in dirs) {
                     try {
@@ -1208,9 +1208,9 @@ namespace PhotoImporter {
                         "SELECT DeviceID FROM Win32_PnPEntity WHERE DeviceID LIKE 'USB\\\\VID_05AC&PID_12%'")) {
                         foreach (System.Management.ManagementBaseObject o in q.Get()) { j.AppleConnected = true; o.Dispose(); }
                     }
-                } catch (Exception) { }
+                } catch (Exception) { /* deliberate: no Windows device list, so the drivers are checked below */ }
                 foreach (string svc in new string[] { "USBAAPL64", "USBAAPL", "Apple Mobile Device Service" }) {
-                    try { using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + svc)) { if (k != null) j.AppleDriver = true; } } catch (Exception) { }
+                    try { using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + svc)) { if (k != null) j.AppleDriver = true; } } catch (Exception) { /* deliberate: probing for the Apple driver */ }
                 }
                 // An iPhone that shows up as a phone already has a working driver (Apple Devices from the
                 // Microsoft Store doesn't add the old driver services above).
@@ -1282,7 +1282,7 @@ namespace PhotoImporter {
             Directory.CreateDirectory(root);
             TempDir = System.IO.Path.Combine(root, TempName);
             Directory.CreateDirectory(TempDir);
-            try { File.SetAttributes(TempDir, FileAttributes.Directory | FileAttributes.Hidden); } catch (Exception) { }
+            try { File.SetAttributes(TempDir, FileAttributes.Directory | FileAttributes.Hidden); } catch (Exception) { /* best effort: the temp folder just stays visible */ }
             int failedInARow = 0;
             try {
                 foreach (MediaItem m in items) {
@@ -1322,7 +1322,7 @@ namespace PhotoImporter {
                         try {
                             if (m.OnPhone) { File.SetLastWriteTime(dest, m.FileDate); File.SetCreationTime(dest, m.FileDate); }
                             else File.SetLastWriteTime(dest, File.GetLastWriteTime(m.Path));
-                        } catch (Exception) { }
+                        } catch (Exception) { /* best effort: the copy is fine, only its date is left as now */ }
                         Copied++;
                         if (FirstFile == null) FirstFile = dest;
                         lock (Folders) { if (!Folders.Contains(folder)) Folders.Add(folder); }
@@ -1344,7 +1344,7 @@ namespace PhotoImporter {
                     }
                 }
             } finally {
-                try { if (Directory.Exists(TempDir) && Directory.GetFileSystemEntries(TempDir).Length == 0) Directory.Delete(TempDir); } catch (Exception) { }
+                try { if (Directory.Exists(TempDir) && Directory.GetFileSystemEntries(TempDir).Length == 0) Directory.Delete(TempDir); } catch (Exception) { /* best effort: the temp folder may be in use */ }
                 Current = "";
             }
         }
@@ -1366,7 +1366,7 @@ namespace PhotoImporter {
 
         static bool SameAsAny(string file, List<string> others) {
             string h = Hash(file);
-            foreach (string o in others) { try { if (File.Exists(o) && Hash(o) == h) return true; } catch (Exception) { } }
+            foreach (string o in others) { try { if (File.Exists(o) && Hash(o) == h) return true; } catch (Exception) { /* deliberate: a file that cannot be read is not a match */ } }
             return false;
         }
 
@@ -1385,7 +1385,7 @@ namespace PhotoImporter {
             }
         }
 
-        static void TryDelete(string f) { try { if (File.Exists(f)) File.Delete(f); } catch (Exception) { } }
+        static void TryDelete(string f) { try { if (File.Exists(f)) File.Delete(f); } catch (Exception) { /* best effort: the file may already be gone */ } }
     }
 
     // Thumbnails for the day on show, made one at a time on a thread of their own.
@@ -1415,7 +1415,7 @@ namespace PhotoImporter {
             string e = (m.Ext ?? "").ToLowerInvariant().TrimStart('.');
             if (e != "jpg" && e != "jpeg" && e != "heic" && e != "heif") return 0;
             if (m.Size <= 0 || m.Size > (40L << 20)) return 0;   // read whole files only, and not huge ones
-            try { using (Stream s = Shell.ReadAll(m.Path)) { if (s != null) m.Turn = DateReader.Turn(s, e); } } catch (Exception) { }
+            try { using (Stream s = Shell.ReadAll(m.Path)) { if (s != null) m.Turn = DateReader.Turn(s, e); } } catch (Exception) { /* deliberate: no turn found, so the picture shows as it is */ }
             return m.Turn;
         }
 
@@ -1436,7 +1436,7 @@ namespace PhotoImporter {
                     lock (queue) { if (queue.Count > 0) m = queue.Dequeue(); }
                     if (m == null) break;
                     if (m.Thumb != null) continue;
-                    try { BitmapSource b = Shell.Thumb(m.Path, Size); if (b != null) { m.Thumb = m.OnPhone ? Upright(b, PhoneTurn(m)) : b; Made++; } } catch (Exception) { }
+                    try { BitmapSource b = Shell.Thumb(m.Path, Size); if (b != null) { m.Thumb = m.OnPhone ? Upright(b, PhoneTurn(m)) : b; Made++; } } catch (Exception) { /* deliberate: no thumbnail, so the placeholder stays */ }
                 }
             }
         }
@@ -1533,7 +1533,7 @@ function Test-DarkLook {
         'Light' { return $false }
         default {
             try { return ([int](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -Name AppsUseLightTheme -ErrorAction Stop).AppsUseLightTheme -eq 0) }
-            catch { return $false }
+            catch { return $false }  # deliberate: the Windows light/dark setting cannot be read, so the light look
         }
     }
 }
@@ -2688,7 +2688,7 @@ function Test-HeifCodec {
     try {
         $k = 'HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages'
         return [bool](Get-ChildItem -LiteralPath $k -ErrorAction Stop | Where-Object { $_.PSChildName -like 'Microsoft.HEIFImageExtension_*' } | Select-Object -First 1)
-    } catch { return $true }
+    } catch { Write-AppLog "Couldn't check for the HEIF Image Extensions: $($_.Exception.Message)"; return $true }
 }
 
 function Update-ImportButton {
