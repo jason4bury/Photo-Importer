@@ -32,7 +32,7 @@ $ErrorActionPreference = 'Stop'
 # The version lives here and in CHANGELOG.md; Build.cmd stops if they disagree.
 # Two-digit minor: 1.00, 1.01 ... 1.10. The release folder is "Photo Importer v<version>".
 $script:AppName     = 'Photo Importer'
-$script:AppVersion  = '1.03'
+$script:AppVersion  = '1.04'
 $script:Description = 'PowerShell/WPF tool for bringing photos and videos off an iPhone, an Android phone, a memory card or any folder into folders named by the day they were taken'
 $script:Copyright   = 'Copyright (c) 2026 Jason Rhodes'
 $script:RepoUrl     = 'https://github.com/jason4bury/Photo-Importer'
@@ -1965,89 +1965,145 @@ function Show-About {
 #  Help
 # ---------------------------------------------------------------------------
 $script:HelpText = @'
-WHAT IT DOES
+=== Getting started
+## What it does
 Photo Importer copies the photos and videos off your phone (an iPhone or an Android phone, plugged in with its USB cable), a memory card or any folder, into your photos folder on this PC, with a folder for each day they were taken. Nothing is ever deleted from the phone, and things you've already imported are skipped, so you can run it as often as you like without making copies twice.
-
-THE FIRST TIME
+## The first time
 Photo Importer asks where your photos should go. It suggests a Phone Photos folder in your Pictures folder; click Use this folder, or Choose another... to pick a different one. You can change it any time under Save into at the bottom.
+## Memory cards and folders
+A memory card from a camera, plugged into the PC, shows in the Phone list by itself when it has a DCIM folder. For anything else, choose A folder... in the list and pick the folder: every photo and video in it, and in the folders inside it, is listed.
 
-PLUGGING IN AN IPHONE
+=== Phones
+## Plugging in an iPhone
 1. Plug the iPhone into the PC with its cable and unlock it (enter your passcode).
 2. The first time, the iPhone asks "Trust This Computer?": tap Trust and enter your passcode. It may also ask "Allow this device to access photos and videos?": tap Allow.
 3. Click Refresh. Your iPhone shows in the Phone list at the top (as "Apple iPhone" or its own name).
-Windows needs Apple's iPhone driver to see the photos. It comes with Apple's free Apple Devices app (from the Microsoft Store) or iTunes. If your iPhone is plugged in but the driver isn't on this PC, Photo Importer says so and Get Apple Devices opens its page in the Microsoft Store.
-If the iPhone locks while you're importing, the import may stop: unlock it and click Import again. What was already copied is skipped.
-iPhone photos are HEIC files and videos are MOV files. They are copied just as they are. To see HEIC pictures as thumbnails (here and in File Explorer), get Microsoft's free HEIF Image Extensions from the Microsoft Store; without it you see a HEIC placeholder instead, and they still import.
-If your iPhone's Settings, Photos, Transfer to Mac or PC is set to Automatic, the iPhone changes photos to JPEG as it sends them; Keep Originals sends the HEIC files themselves.
-
-PLUGGING IN AN ANDROID PHONE
-Plug it in and unlock it. Swipe down from the top of the screen, tap the USB notice (it may say "Charging this device via USB") and choose File transfer (sometimes "Transferring files" or "MTP"). Then click Refresh.
+## iPhone good to know
+- Windows needs Apple's iPhone driver to see the photos. It comes with Apple's free Apple Devices app (from the Microsoft Store) or iTunes. If your iPhone is plugged in but the driver isn't on this PC, Photo Importer says so and Get Apple Devices opens its page in the Microsoft Store.
+- If the iPhone locks while you're importing, the import may stop: unlock it and click Import again. What was already copied is skipped.
+- iPhone photos are HEIC files and videos are MOV files. They are copied just as they are. To see HEIC pictures as thumbnails (here and in File Explorer), get Microsoft's free HEIF Image Extensions from the Microsoft Store; without it you see a HEIC placeholder instead, and they still import.
+- If your iPhone's Settings, Photos, Transfer to Mac or PC is set to Automatic, the iPhone changes photos to JPEG as it sends them; Keep Originals sends the HEIC files themselves.
+## Plugging in an Android phone
+1. Plug it in and unlock it.
+2. Swipe down from the top of the screen, tap the USB notice (it may say "Charging this device via USB") and choose File transfer (sometimes "Transferring files" or "MTP").
+3. Click Refresh.
+## Where it looks
 Photo Importer looks in the phone's camera folders (DCIM, or the month folders such as 202509_a that newer iPhones show) and its Screenshots folder, on the phone and on a memory card inside it.
 
-MEMORY CARDS AND FOLDERS
-A memory card from a camera, plugged into the PC, shows in the Phone list by itself when it has a DCIM folder. For anything else, choose A folder... in the list and pick the folder: every photo and video in it, and in the folders inside it, is listed.
-
-THE DAYS ON THE LEFT
+=== Choosing
+## The days on the left
 Your photos and videos are grouped by the day they were taken: the date saved inside the photo when it has one, or the file's date when it doesn't. Each day shows how many there are. Days already imported are greyed and say how many are done.
-Tick a day to import all its new photos and videos; untick it to leave them. All new ticks every day with new photos, and None unticks everything. Type in the box above the list to find a day, such as "dec 2026" or "saturday"; Clear (or Esc) empties the box.
+- Tick a day to import all its new photos and videos; untick it to leave them.
+- All new ticks every day with new photos, and None unticks everything.
+- Type in the box above the list to find a day, such as "dec 2026" or "saturday"; Clear (or Esc) empties the box.
+## The pictures in the middle
+Click a day to see its photos and videos. Videos have a play mark.
+- Tick or untick each one, or click a picture to change its tick.
+- Ones already imported are faded and say Done; tick one if you want to import it again.
+- Tick all and Tick none above the pictures tick or untick all that day's new photos and videos.
 
-THE PICTURES IN THE MIDDLE
-Click a day to see its photos and videos. Videos have a play mark. Tick or untick each one, or click a picture to change its tick. Ones already imported are faded and say Done; tick one if you want to import it again. Tick all and Tick none above the pictures tick or untick all that day's new photos and videos.
-
-IMPORTING
+=== Importing
+## Importing
 Click Import at the top right (or press Ctrl+I). It shows how many are ticked. A bar shows how far it has got, and Cancel stops it after the file it's copying (nothing half-copied is left behind). The window keeps working while it imports.
+## Folders
 Each photo goes into a folder for its day inside Save into. Folders sets how those folders are named: 2026\2026-12-13 (a folder for each year, then each day, the start setting), 2026-12-13, 13 Dec 2026, or 2026\12 - December (a folder for each month).
 A photo is never copied over another file: if a different file has the same name in that day's folder, the new one gets (2) on the end of its name.
-
-ALREADY HAVE
+## Already have
 Photo Importer knows what you already have in two ways: the photos in your Save into folder, and its own list of everything it has imported before (so photos you've moved or deleted since aren't brought back).
-Already have: Skip them (same name and size) is quick. Skip them (check the contents) also compares the photos themselves, which is slower but sure; a photo that only has the same name and size as one you have, but is different, is then copied with (2) on its name.
-After import: Leave on phone. Photo Importer never deletes anything from your phone. When you're sure your photos are safe on this PC, you can delete them on the phone itself.
+- Already have: Skip them (same name and size) is quick.
+- Skip them (check the contents) also compares the photos themselves, which is slower but sure; a photo that only has the same name and size as one you have, but is different, is then copied with (2) on its name.
+- After import: Leave on phone. Photo Importer never deletes anything from your phone. When you're sure your photos are safe on this PC, you can delete them on the phone itself.
+## Imports done
+Every import is listed at the bottom right: when, from where, how many were copied and how many you already had.
+- Double-click one, or click Open folder, to see its photos in File Explorer.
+- Right-click one and choose Remove from list (the photos stay) to take it off the list; the photos stay where they are.
 
-IMPORTS DONE
-Every import is listed at the bottom right: when, from where, how many were copied and how many you already had. Double-click one, or click Open folder, to see its photos in File Explorer. Right-click one and choose Remove from list (the photos stay) to take it off the list; the photos stay where they are.
-
-KEYBOARD
-Ctrl+I: import. F5: look for phones again and read the list again (Refresh). F1: this Help. Esc: empty the search box.
-
-SETTINGS
+=== More
+## Keyboard
+- Ctrl+I: import.
+- F5: look for phones again and read the list again (Refresh).
+- F1: this Help.
+- Esc: empty the search box.
+## Settings
 Settings has the look (Light, Dark or the same as Windows, used from the next start) and Forget what's been imported, which empties Photo Importer's own list of what it has imported before (your photos aren't touched). Settings stays open after Save; Close shuts it.
-
-WHERE YOUR SETTINGS ARE KEPT
+## Where your settings are kept
 Your settings, the imports done and the list of what's been imported are kept on this PC in %APPDATA%\Photo Importer (settings.json, history.json and imported.txt). About shows the full path. Photo Importer doesn't use the internet: everything happens on your PC.
 '@
 
 function Show-Help {
+    <# Help, one page per topic (buttons along the top). -Topic opens a page, such as More. #>
+    param([string]$Topic = 'Getting started', $Owner = $script:Window)
     $x = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Width="900" Height="840" ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
-        FontFamily="Segoe UI" FontSize="13.5" Background="{Card}" Foreground="{Ink}">
+        Width="1100" Height="880" ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
+        FontFamily="Segoe UI" FontSize="14.5" Background="{Card}" Foreground="{Ink}">
   <Window.Resources>
 STYLES
   </Window.Resources>
-  <DockPanel Margin="22,18,22,16">
+  <DockPanel Margin="24,18,24,16">
+    <WrapPanel x:Name="HelpTabs" DockPanel.Dock="Top" Margin="0,0,0,14"/>
     <Button x:Name="HelpClose" DockPanel.Dock="Bottom" Content="Close" HorizontalAlignment="Right" MinWidth="80" Margin="0,14,0,0" IsCancel="True" IsDefault="True"/>
-    <ScrollViewer x:Name="HelpScroll" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="HelpHost" Margin="0,0,10,0"/></ScrollViewer>
+    <Border BorderBrush="{Line}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+      <ScrollViewer x:Name="HelpScroll" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="HelpHost" Margin="0,0,14,0" MaxWidth="880" HorizontalAlignment="Left"/></ScrollViewer>
+    </Border>
   </DockPanel>
 </Window>
 '@
-    $w = New-XamlWindow $x $script:Window
+    $w = New-XamlWindow $x $Owner
     $w.Title = "$script:AppName Help"
-    $area = [Windows.SystemParameters]::WorkArea
-    $w.Height = [Math]::Min($w.Height, $area.Height - 40)
-    $hostPanel = $w.FindName('HelpHost')
-    $tb = $null
+    $pages = [ordered]@{}
+    $name = ''
     foreach ($line in ($script:HelpText -split "`r?`n")) {
-        $isHead = $line -cmatch '^[A-Z][A-Z0-9 ,:?'']+$'
-        if ($isHead -or -not $tb) {
-            $tb = New-Object Windows.Controls.TextBlock
-            $tb.TextWrapping = 'Wrap'; $tb.LineHeight = 21; $tb.Margin = '0,0,0,6'
-            [void]$hostPanel.Children.Add($tb)
-        } elseif ($tb.Inlines.Count) { $tb.Inlines.Add((New-Object Windows.Documents.LineBreak)) }
-        $run = New-Object Windows.Documents.Run $line
-        if ($isHead) { $run.FontWeight = 'SemiBold'; $run.Foreground = Get-Brush 'Accent' }
-        $tb.Inlines.Add($run)
+        if ($line -match '^=== (.+)$') { $name = $Matches[1]; $pages[$name] = New-Object System.Collections.Generic.List[string]; continue }
+        if ($name) { $pages[$name].Add($line) }
     }
+    $state = @{ Window = $w; Pages = $pages; Host = $w.FindName('HelpHost'); Scroll = $w.FindName('HelpScroll'); Tabs = $w.FindName('HelpTabs'); Buttons = @{} }
+    $state.Show = {
+        param($st, [string]$Page)
+        $hostPanel = $st.Host
+        $hostPanel.Children.Clear()
+        foreach ($k in $st.Buttons.Keys) {
+            $b = $st.Buttons[$k]
+            if ($k -eq $Page) { $b.Style = $st.Window.FindResource('Accent') } else { $b.ClearValue([Windows.FrameworkElement]::StyleProperty) }
+        }
+        $title = New-Object Windows.Controls.TextBlock
+        $title.Text = $Page; $title.FontSize = 22; $title.FontWeight = 'SemiBold'; $title.Margin = '0,0,0,4'
+        [void]$hostPanel.Children.Add($title)
+        foreach ($line in $st.Pages[$Page]) {
+            if (-not $line.Trim()) { continue }
+            $tb = New-Object Windows.Controls.TextBlock
+            $tb.TextWrapping = 'Wrap'; $tb.LineHeight = 22
+            if ($line -match '^## (.+)$') {
+                $tb.Text = $Matches[1]; $tb.FontWeight = 'SemiBold'; $tb.FontSize = 16; $tb.Foreground = Get-Brush 'Accent'; $tb.Margin = '0,16,0,6'
+                [void]$hostPanel.Children.Add($tb); continue
+            }
+            $mark = ''
+            if ($line -match '^(\d+)\. (.+)$') { $mark = "$($Matches[1])."; $line = $Matches[2] }
+            elseif ($line -match '^- (.+)$') { $mark = [string][char]0x2022; $line = $Matches[1] }
+            if ($mark) {
+                $row = New-Object Windows.Controls.DockPanel
+                $row.Margin = '6,2,0,4'
+                $m = New-Object Windows.Controls.TextBlock
+                $m.Text = $mark; $m.Width = 26; $m.Foreground = Get-Brush 'Accent'; $m.FontWeight = 'SemiBold'; $m.LineHeight = 22
+                [Windows.Controls.DockPanel]::SetDock($m, 'Left')
+                $tb.Text = $line
+                [void]$row.Children.Add($m); [void]$row.Children.Add($tb)
+                [void]$hostPanel.Children.Add($row); continue
+            }
+            $tb.Text = $line; $tb.Margin = '0,0,0,6'
+            [void]$hostPanel.Children.Add($tb)
+        }
+        $st.Scroll.ScrollToTop()
+    }
+    foreach ($p in $pages.Keys) {
+        $b = New-Object Windows.Controls.Button
+        $b.Content = $p; $b.Margin = '0,0,8,8'; $b.MinWidth = 90; $b.Tag = @{ St = $state; Page = $p }
+        $b.Add_Click({ & $this.Tag.St.Show $this.Tag.St $this.Tag.Page })
+        $state.Buttons[$p] = $b
+        [void]$state.Tabs.Children.Add($b)
+    }
+    if (-not $pages.Contains($Topic)) { $Topic = @($pages.Keys)[0] }
+    & $state.Show $state $Topic
     $w.FindName('HelpClose').Add_Click({ [Windows.Window]::GetWindow($this).Close() })
     [void]$w.ShowDialog()
 }
